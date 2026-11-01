@@ -1,6 +1,7 @@
 import os
 import platform
 import sys
+import threading
 
 from .common import static_cached_property
 
@@ -79,6 +80,12 @@ class Platform:
     @staticmethod
     def has_display():
         try:
+            # On macOS, Tk must be created on the main thread: AppKit raises an
+            # Objective-C exception that aborts the process, which no Python
+            # except can catch.  The browser fallback runs in worker threads.
+            if sys.platform == "darwin" and threading.current_thread() is not threading.main_thread():
+                raise RuntimeError("Tk is unsafe off the main thread on macOS")
+
             from tkinter import Tk
 
             tk = Tk()
