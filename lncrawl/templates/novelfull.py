@@ -63,4 +63,4 @@ class NovelFullTemplate(BrowserTemplate):
 
     def parse_chapter_body(self, soup: PageSoup, chapter: Chapter) -> None:
         soup.decompose("div")
-        chapter.body = soup.inner_html
+        chapter.body = self.cleaner.extract_contents(soup)
