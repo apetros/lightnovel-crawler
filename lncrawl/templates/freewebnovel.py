@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
+import logging
 import re
 import unicodedata
-from typing import Any, Iterable, List
+from typing import Any, Iterable, List, Optional
 
-from lncrawl.core import BrowserTemplate, Chapter, PageSoup
+from lncrawl.core import BrowserTemplate, Chapter, Novel, PageSoup, Volume
+
+logger = logging.getLogger(__name__)
 
 
 class FreewebnovelTemplate(BrowserTemplate):
@@ -33,6 +36,29 @@ class FreewebnovelTemplate(BrowserTemplate):
             {"searchkey": query},
         )
         return soup.select(".col-content .con .txt h3 a")
+
+    def select_chapter_tags(
+        self, tag: PageSoup, novel: Novel, volume: Optional[Volume] = None
+    ) -> Iterable[PageSoup]:
+        # The novel page lists only the first 40 chapters; the rest are loaded
+        # page by page from `?ajax=chapters`, which caps pageSize at 200.
+        first_page = tag.select(self.chapter_list_selector)
+        base = self.absolute_url(novel.url).split("?")[0].split("#")[0]
+        tags: List[PageSoup] = []
+        page, total_pages = 1, 1
+        try:
+            while page <= total_pages:
+                data = self.scraper.get_json(
+                    f"{base}?ajax=chapters&page={page}&pageSize=200"
+                )
+                total_pages = int(data.get("totalPage") or 0)
+                soup = PageSoup.create(data.get("html") or "", parser="html.parser")
+                tags.extend(soup.select("li > a[href]"))
+                page += 1
+        except Exception as e:
+            logger.warning("Chapter list ajax failed (%s); using novel page list", e)
+            return first_page
+        return tags if len(tags) > len(first_page) else first_page
 
     def normalize_text(self, text: str) -> str:
         return unicodedata.normalize("NFKC", text)
